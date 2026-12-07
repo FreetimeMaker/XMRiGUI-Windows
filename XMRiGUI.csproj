@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <Compile Remove="tests\**\*.cs" />
   </ItemGroup>
