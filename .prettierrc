@@ -9,5 +9,6 @@
             prettier-plugin-yaml,
             prettier-cs,
             prettier-plugin-powershell,
+            '@prettier/plugin-xml',
         ],
 }
