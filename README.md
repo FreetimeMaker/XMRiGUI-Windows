@@ -34,9 +34,9 @@ This is the native **WPF (C#, .NET 8)** Windows counterpart to [XMRiGUI-Linux](h
 To build XMRiGUI yourself, you will need **Visual Studio 2022** (or later) with the **.NET Desktop Development** workload.
 
 1. Clone the repository:
-   ```bash
-   git clone https://github.com/FreetimeMaker/XMRiGUI-Windows.git
-   ```
+    ```bash
+    git clone https://github.com/FreetimeMaker/XMRiGUI-Windows.git
+    ```
 2. Open `XMRiGUI.slnx` in a Visual Studio version that supports it, or run `dotnet build XMRiGUI.csproj` on Windows.
 3. Restore NuGet packages (specifically `Newtonsoft.Json`).
 4. Set the configuration to **Release**.

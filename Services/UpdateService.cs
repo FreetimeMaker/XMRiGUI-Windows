@@ -6,48 +6,55 @@ using Newtonsoft.Json.Linq;
 
 namespace XMRiGUI.Services
 {
-    public class UpdateService
+public class UpdateService
+{
+    public const string IntegratedVersion = "1.9.0";
+    private const string RepoUrl =
+        "https://api.github.com/repos/FreetimeMaker/XMRiGUI-Windows/releases/" +
+        "latest";
+
+    public async Task<string> CheckForUpdateAsync()
     {
-        public const string IntegratedVersion = "1.9.0";
-        private const string RepoUrl = "https://api.github.com/repos/FreetimeMaker/XMRiGUI-Windows/releases/latest";
-
-        public async Task<string> CheckForUpdateAsync()
+        try
         {
-            try
+            using (var client = new HttpClient())
             {
-                using (var client = new HttpClient())
+                // GitHub API requires a User-Agent
+                client.DefaultRequestHeaders.UserAgent.Add(
+                    new ProductInfoHeaderValue("XMRiGUI", IntegratedVersion));
+
+                var response = await client.GetStringAsync(RepoUrl);
+                var json = JObject.Parse(response);
+
+                string latestVersion =
+                    json["tag_name"]?.ToString().TrimStart('v');
+
+                if (!string.IsNullOrEmpty(latestVersion) &&
+                    IsNewerVersion(latestVersion, IntegratedVersion))
                 {
-                    // GitHub API requires a User-Agent
-                    client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("XMRiGUI", IntegratedVersion));
-
-                    var response = await client.GetStringAsync(RepoUrl);
-                    var json = JObject.Parse(response);
-
-                    string latestVersion = json["tag_name"]?.ToString().TrimStart('v');
-
-                    if (!string.IsNullOrEmpty(latestVersion) && IsNewerVersion(latestVersion, IntegratedVersion))
-                    {
-                        return latestVersion;
-                    }
+                    return latestVersion;
                 }
             }
-            catch { /* Silent fail for update check */ }
-
-            return null;
+        }
+        catch
+        { /* Silent fail for update check */
         }
 
-        private bool IsNewerVersion(string latest, string current)
+        return null;
+    }
+
+    private bool IsNewerVersion(string latest, string current)
+    {
+        try
         {
-            try
-            {
-                Version vLatest = new Version(latest);
-                Version vCurrent = new Version(current);
-                return vLatest > vCurrent;
-            }
-            catch
-            {
-                return latest != current;
-            }
+            Version vLatest = new Version(latest);
+            Version vCurrent = new Version(current);
+            return vLatest > vCurrent;
+        }
+        catch
+        {
+            return latest != current;
         }
     }
+}
 }
