@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using System.Windows.Threading;
+using Microsoft.UI.Dispatching;
 using XMRiGUI.Models;
 
 namespace XMRiGUI.Services
@@ -12,7 +12,9 @@ namespace XMRiGUI.Services
 public class MinerService
 {
     private readonly Dictionary<int, Process> _processes = new();
-    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherQueue _dispatcher;
+
+    public MinerService(DispatcherQueue dispatcher) => _dispatcher = dispatcher;
     public event Action<int, string> OutputReceived;
     public event Action<int, int> Exited;
 
@@ -96,7 +98,7 @@ public class MinerService
         {
             if (line == null)
                 return;
-            _dispatcher.InvokeAsync(
+            _dispatcher.TryEnqueue(
                 () =>
                 {
                     if (_processes.GetValueOrDefault(index) == process)
@@ -108,15 +110,18 @@ public class MinerService
     private async Task ObserveExit(int index, Process process)
     {
         await process.WaitForExitAsync().ConfigureAwait(false);
-        await _dispatcher.InvokeAsync(
-            () =>
-            {
-                if (_processes.GetValueOrDefault(index) != process)
-                    return;
-                _processes.Remove(index);
-                Exited?.Invoke(index, process.ExitCode);
-            });
-        process.Dispose();
+        if (!_dispatcher.TryEnqueue(
+                () =>
+                {
+                    using (process)
+                    {
+                        if (_processes.GetValueOrDefault(index) != process)
+                            return;
+                        _processes.Remove(index);
+                        Exited?.Invoke(index, process.ExitCode);
+                    }
+                }))
+            process.Dispose();
     }
 
     public void Stop(int index)

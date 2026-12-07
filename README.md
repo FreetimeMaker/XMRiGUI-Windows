@@ -2,7 +2,7 @@
 
 XMRiGUI is a free and open-source graphical user interface for the [XMRig](https://github.com/xmrig/xmrig) miner, specifically optimized for **Windows**.
 
-This is the native **WPF (C#, .NET 8)** Windows counterpart to [XMRiGUI-Linux](https://github.com/FreetimeMaker/XMRiGUI-Linux). It does not require Python or Qt.
+This is the native **WinUI 3 (C#, .NET 8)** Windows counterpart to [XMRiGUI-Linux](https://github.com/FreetimeMaker/XMRiGUI-Linux). It does not require Python or Qt.
 
 ## Key Features
 
@@ -18,8 +18,8 @@ This is the native **WPF (C#, .NET 8)** Windows counterpart to [XMRiGUI-Linux](h
 
 ### Binary Release
 
-1. Download the latest `XMRiGUI.exe` or installer from the [Releases](https://github.com/FreetimeMaker/XMRiGUI-Windows/releases) page.
-2. Extract or install to a folder of your choice.
+1. Download the latest release ZIP or installer from the [Releases](https://github.com/FreetimeMaker/XMRiGUI-Windows/releases) page.
+2. Extract the entire ZIP or run the installer. Keep `XMRiGUI.exe` together with its runtime files.
 3. If `xmrig.exe` is not already available, the first launch needs internet access to download it.
 4. Run `XMRiGUI.exe`.
 
@@ -31,16 +31,16 @@ This is the native **WPF (C#, .NET 8)** Windows counterpart to [XMRiGUI-Linux](h
 
 ## Build from Source
 
-To build XMRiGUI yourself, you will need **Visual Studio 2022** (or later) with the **.NET Desktop Development** workload.
+To build XMRiGUI yourself, you will need **Visual Studio 2022** (or later) with the **WinUI application development** workload, or a Windows machine with a .NET SDK that supports .NET 8 builds. The app targets Windows 10 version 2004 or later (x64).
 
 1. Clone the repository:
     ```bash
     git clone https://github.com/FreetimeMaker/XMRiGUI-Windows.git
     ```
 2. Open `XMRiGUI.slnx` in a Visual Studio version that supports it, or run `dotnet build XMRiGUI.csproj` on Windows.
-3. Restore NuGet packages (specifically `Newtonsoft.Json`).
+3. NuGet restores the Windows App SDK and Newtonsoft.Json dependencies automatically.
 4. Set the configuration to **Release**.
-5. Build the solution. The output will be in `bin/Release/`.
+5. Publish with `dotnet publish XMRiGUI.csproj -c Release -o Releases/publish`. Distribute the entire publish directory or compile `installer.iss` with Inno Setup. The output includes both the .NET and Windows App SDK runtimes; no separate runtime installation is needed.
 
 ## Command Line Options
 
@@ -49,7 +49,7 @@ To build XMRiGUI yourself, you will need **Visual Studio 2022** (or later) with 
 - `--open` or no arguments: Show the window.
 - `--close`: Hide the window without stopping miners.
 
-On an interactive Windows desktop, run `powershell -NoProfile -File tests/Smoke-Wpf.ps1` after a debug build to check startup and single-instance hide/reopen without starting a miner.
+On an interactive Windows desktop, run `powershell -NoProfile -File tests/Smoke-WinUI.ps1` after a debug build to check startup and single-instance hide/reopen without starting a miner.
 
 ## Contribute
 

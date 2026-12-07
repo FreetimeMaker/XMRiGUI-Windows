@@ -1,10 +1,14 @@
 ﻿<Window x:Class="XMRiGUI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="XMRiGUI v2.0.0" Height="720" Width="800" MinHeight="460" MinWidth="550" Icon="/xmrigui.ico">
-    <DockPanel Margin="8">
-        <TextBlock x:Name="MinerSetupStatus" DockPanel.Dock="Top" Visibility="Collapsed"
+        Title="XMRiGUI v2.0.0">
+    <Grid x:Name="Root" Padding="8" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="MinerSetupStatus" Visibility="Collapsed"
                    TextWrapping="Wrap" Margin="4,0,4,8"/>
-        <TabControl x:Name="MainTabs"/>
-    </DockPanel>
+        <TabView x:Name="MainTabs" Grid.Row="1" IsAddTabButtonVisible="False" CanDragTabs="False" CanReorderTabs="False"/>
+    </Grid>
 </Window>

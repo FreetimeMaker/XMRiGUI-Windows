@@ -6,9 +6,11 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
+using Windows.Graphics;
 using XMRiGUI.Models;
 using XMRiGUI.Services;
 using Forms = System.Windows.Forms;
@@ -17,7 +19,9 @@ namespace XMRiGUI
 {
 public partial class MainWindow : Window
 {
-    private readonly MinerService _miner = new();
+    private readonly MinerService _miner;
+    private readonly OverlappedPresenter _presenter;
+    private bool _promptOpen;
     private readonly ConfigService _storage = new();
     private readonly XmriguiConfig _config;
     private readonly ProfileView[] _profiles = new ProfileView[3];
@@ -37,12 +41,20 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        InitializeComponent();
         _config = _storage.LoadConfig();
+        InitializeComponent();
+        _miner = new MinerService(DispatcherQueue);
+        _presenter = (OverlappedPresenter)AppWindow.Presenter;
+        AppWindow.Resize(new SizeInt32(800, 720));
+        AppWindow.SetIcon(
+            Path.Combine(AppContext.BaseDirectory, "xmrigui.ico"));
+        AppWindow.Changed += OnWindowChanged;
+        AppWindow.Closing += OnWindowClosing;
         for (int i = 0; i < _profiles.Length; i++)
         {
             int index = i;
-            var view = _profiles[i] = new ProfileView();
+            var view = _profiles[i] = new ProfileView(
+                WinRT.Interop.WindowNative.GetWindowHandle(this));
             view.LoadProfile(_config.profiles[i], _miner.GetXmrigPath());
             view.MineRequested += active =>
             {
@@ -58,8 +70,9 @@ public partial class MainWindow : Window
             };
             view.RenameRequested += () => Rename(index);
             view.DuplicateRequested += () => Duplicate(index);
-            MainTabs.Items.Add(
-                new TabItem { Header = view.Config.name, Content = view });
+            MainTabs.TabItems.Add(new TabViewItem { IsClosable = false,
+                                                    Header = view.Config.name,
+                                                    Content = view });
             var timer = _restarts[i] = new DispatcherTimer();
             timer.Tick += (_, _) =>
             {
@@ -76,9 +89,9 @@ public partial class MainWindow : Window
         {
             var option = new CheckBox { Content = label,
                                         Margin = new Thickness(0, 0, 0, 8) };
-            option.SetBinding(System.Windows.Controls.Primitives.ToggleButton
-                                  .IsCheckedProperty,
-                              key);
+            option.SetBinding(CheckBox.IsCheckedProperty,
+                              new Binding { Path = new PropertyPath(key),
+                                            Mode = BindingMode.TwoWay });
             settings.Children.Add(option);
         }
         var saveSettings =
@@ -87,8 +100,9 @@ public partial class MainWindow : Window
                          Padding = new Thickness(10, 3, 10, 3) };
         saveSettings.Click += (_, _) => Persist();
         settings.Children.Add(saveSettings);
-        MainTabs.Items.Add(
-            new TabItem { Header = "Settings", Content = settings });
+        MainTabs.TabItems.Add(new TabViewItem { IsClosable = false,
+                                                Header = "Settings",
+                                                Content = settings });
         MainTabs.SelectedIndex = 0;
         _miner.OutputReceived += (i, line) => _profiles[i].AppendLog(line);
         _miner.Exited += MinerExited;
@@ -105,29 +119,31 @@ public partial class MainWindow : Window
         for (int i = 0; i < _profiles.Length; i++)
         {
             int index = i;
-            menu.Items.Add(
-                "Toggle " + _profiles[i].Config.name, null,
-                (_, _) => Dispatcher.Invoke(() =>
-                                            {
-                                                if (_active[index] ||
-                                                    _waitingForMiner[index])
-                                                    Stop(index);
-                                                else
-                                                    Start(index);
-                                            }));
+            menu.Items.Add("Toggle " + _profiles[i].Config.name, null,
+                           (_, _) => DispatcherQueue.TryEnqueue(
+                               () =>
+                               {
+                                   if (_active[index] ||
+                                       _waitingForMiner[index])
+                                       Stop(index);
+                                   else
+                                       Start(index);
+                               }));
         }
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Show", null, (_, _) => Dispatcher.Invoke(ShowWindow));
+        menu.Items.Add("Show", null,
+                       (_, _) => DispatcherQueue.TryEnqueue(ShowWindow));
         menu.Items.Add("Quit", null,
-                       (_, _) => Dispatcher.Invoke(() =>
-                                                   {
-                                                       _quitting = true;
-                                                       Close();
-                                                   }));
+                       (_, _) => DispatcherQueue.TryEnqueue(() =>
+                                                            {
+                                                                _quitting =
+                                                                    true;
+                                                                Close();
+                                                            }));
         _tray = new Forms.NotifyIcon { Icon = SystemIcons.Application,
                                        ContextMenuStrip = menu,
                                        Text = "XMRiGUI", Visible = true };
-        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowWindow);
+        _tray.DoubleClick += (_, _) => DispatcherQueue.TryEnqueue(ShowWindow);
     }
 
     public void CheckMinerOnStartup() => _ = EnsureMinerAsync();
@@ -209,7 +225,7 @@ public partial class MainWindow : Window
                 Stop(i);
         }
         else if (command == 3)
-            Hide();
+            AppWindow.Hide();
         else
             ShowWindow();
     }
@@ -225,11 +241,11 @@ public partial class MainWindow : Window
             when (ex is IOException or UnauthorizedAccessException)
         {
             Trace.TraceError("Could not save settings: {0}", ex);
-            MessageBox.Show(this,
-                            "Check that the settings folder is writable and " +
-                                "has enough free space.",
-                            "Could not save settings", MessageBoxButton.OK,
-                            MessageBoxImage.Error);
+            Forms.MessageBox.Show(
+                "Check that the settings folder is writable and " +
+                    "has enough free space.",
+                "Could not save settings", Forms.MessageBoxButtons.OK,
+                Forms.MessageBoxIcon.Error);
             return false;
         }
     }
@@ -332,11 +348,11 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void Rename(int index)
+    private async void Rename(int index)
     {
         var input = new TextBox { Text = _profiles[index].Config.name,
                                   MaxLength = 80, MinWidth = 250 };
-        if (!Prompt("Rename profile", "Name:", input) ||
+        if (!await PromptAsync("Rename profile", "Name:", input) ||
             string.IsNullOrWhiteSpace(input.Text))
             return;
         _profiles[index].Config.name = input.Text.Trim();
@@ -344,7 +360,7 @@ public partial class MainWindow : Window
         Persist();
     }
 
-    private void Duplicate(int source)
+    private async void Duplicate(int source)
     {
         var targets = Enumerable.Range(0, _profiles.Length)
                           .Where(i => i != source)
@@ -354,13 +370,15 @@ public partial class MainWindow : Window
                 i => $"{_profiles[i].Config.name} (slot {i + 1})"),
             SelectedIndex = 0, MinWidth = 250
         };
-        if (!Prompt("Duplicate profile", "Replace target profile:", input) ||
+        if (!await PromptAsync("Duplicate profile",
+                               "Replace target profile:", input) ||
             input.SelectedIndex < 0)
             return;
         int target = targets[input.SelectedIndex];
-        if (!Prompt("Replace profile",
-                    "Overwrite this profile’s settings and stop its miner?",
-                    null, "Replace"))
+        if (!await PromptAsync(
+                "Replace profile",
+                "Overwrite this profile’s settings and stop its miner?", null,
+                "Replace"))
             return;
         if (!_profiles[source].TryApply(out _) || !Stop(target))
             return;
@@ -373,65 +391,60 @@ public partial class MainWindow : Window
         Persist();
     }
 
-    private bool Prompt(string title, string label, Control input,
-                        string confirm = "OK")
+    private async Task<bool> PromptAsync(string title, string label,
+                                         Control input, string confirm = "OK")
     {
-        var panel = new StackPanel { Margin = new Thickness(16) };
-        var dialog = new Window { Title = title,
-                                  Owner = this,
-                                  Content = panel,
-                                  SizeToContent = SizeToContent.WidthAndHeight,
-                                  ResizeMode = ResizeMode.NoResize,
-                                  ShowInTaskbar = false,
-                                  WindowStartupLocation =
-                                      WindowStartupLocation.CenterOwner };
+        if (_promptOpen)
+            return false;
+        var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(
-            new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });
+            new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
         if (input != null)
             panel.Children.Add(input);
-        var buttons =
-            new StackPanel { Orientation = Orientation.Horizontal,
-                             HorizontalAlignment = HorizontalAlignment.Right,
-                             Margin = new Thickness(0, 12, 0, 0) };
-        var ok =
-            new Button { Content = confirm, IsDefault = input != null,
-                         MinWidth = 75, Margin = new Thickness(0, 0, 5, 0) };
-        ok.Click += (_, _) => dialog.DialogResult = true;
-        buttons.Children.Add(ok);
-        var cancel =
-            new Button { Content = "Cancel", IsCancel = true, MinWidth = 75 };
-        buttons.Children.Add(cancel);
-        panel.Children.Add(buttons);
-        dialog.Loaded += (_, _) =>
+        var dialog =
+            new ContentDialog { XamlRoot = Root.XamlRoot,
+                                Title = title,
+                                Content = panel,
+                                PrimaryButtonText = confirm,
+                                CloseButtonText = "Cancel",
+                                DefaultButton = ContentDialogButton.Primary };
+        dialog.Opened += (_, _) =>
         {
-            (input ?? cancel).Focus();
+            input?.Focus(FocusState.Programmatic);
             if (input is TextBox box)
                 box.SelectAll();
         };
-        return dialog.ShowDialog() == true;
+        _promptOpen = true;
+        try
+        {
+            return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        }
+        finally
+        {
+            _promptOpen = false;
+        }
     }
 
     private void UpdateName(int i)
     {
-        ((TabItem)MainTabs.Items[i]).Header = _profiles[i].Config.name;
+        ((TabViewItem)MainTabs.TabItems[i]).Header = _profiles[i].Config.name;
         _tray.ContextMenuStrip.Items[i].Text =
             "Toggle " + _profiles[i].Config.name;
     }
 
-    protected override void OnStateChanged(EventArgs e)
+    private void OnWindowChanged(AppWindow sender, AppWindowChangedEventArgs e)
     {
-        if (WindowState == WindowState.Minimized &&
-            _config?.minimize_to_tray == true)
-            Hide();
-        base.OnStateChanged(e);
+        if (_presenter.State == OverlappedPresenterState.Minimized &&
+            sender.IsVisible && _config.minimize_to_tray)
+            sender.Hide();
     }
 
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    private void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs e)
     {
         if (!_quitting && _config.close_to_tray)
         {
             e.Cancel = true;
-            Hide();
+            AppWindow.Hide();
         }
         else
         {
@@ -453,13 +466,12 @@ public partial class MainWindow : Window
                 _tray.Dispose();
             }
         }
-        base.OnClosing(e);
     }
 
     private void ShowWindow()
     {
-        Show();
-        WindowState = WindowState.Normal;
+        if (_presenter.State == OverlappedPresenterState.Minimized)
+            _presenter.Restore();
         Activate();
     }
 }

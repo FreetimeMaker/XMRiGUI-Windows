@@ -1,6 +1,6 @@
 ; Inno Setup Script for XMRiGUI
 ; To build the installer:
-; 1. Run 'python build_windows.py' to generate 'dist/XMRiGUI.exe'
+; 1. Run dotnet publish XMRiGUI.csproj -c Release -o Releases/publish
 ; 2. Open this file in Inno Setup and click 'Compile'
 
 [Setup]
@@ -13,6 +13,9 @@ AppSupportURL=https://github.com/FreetimeMaker/XMRiGUI-Windows/issues
 AppUpdatesURL=https://github.com/FreetimeMaker/XMRiGUI-Windows/releases
 DefaultDirName={autopf}\XMRiGUI
 DefaultGroupName=XMRiGUI
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
 AllowNoIcons=yes
 ; The following line specifies the icon for the installer itself
 SetupIconFile=.\xmrigui.ico
@@ -30,9 +33,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "Releases\XMRiGUI.exe"; DestDir: "{app}"; Flags: ignoreversion
-; Include assets
-Source: "xmrigui.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Releases\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\XMRiGUI"; Filename: "{app}\XMRiGUI.exe"; IconFilename: "{app}\xmrigui.ico"

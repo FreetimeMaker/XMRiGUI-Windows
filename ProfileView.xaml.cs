@@ -5,10 +5,13 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using Microsoft.Win32;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.Storage.Pickers;
+using Forms = System.Windows.Forms;
 using XMRiGUI.Models;
 using XMRiGUI.Services;
 
@@ -27,8 +30,11 @@ public partial class ProfileView : UserControl
     public event Action SaveRequested, RenameRequested, DuplicateRequested;
     public ProfileConfig Config => (ProfileConfig)DataContext;
 
-    public ProfileView()
+    private readonly IntPtr _owner;
+
+    public ProfileView(IntPtr owner)
     {
+        _owner = owner;
         InitializeComponent();
     }
 
@@ -81,7 +87,7 @@ public partial class ProfileView : UserControl
                                       Arguments })
         {
             field.ClearValue(BorderBrushProperty);
-            field.ToolTip = null;
+            ToolTipService.SetToolTip(field, null);
         }
     }
 
@@ -91,8 +97,8 @@ public partial class ProfileView : UserControl
         extra = null;
         void Error(TextBox field, string message)
         {
-            field.BorderBrush = Brushes.Firebrick;
-            field.ToolTip = message;
+            field.BorderBrush = new SolidColorBrush(Colors.Firebrick);
+            ToolTipService.SetToolTip(field, message);
             Errors.Text += message + Environment.NewLine;
         }
         if (!Config.default_args && !ProfileTools.ValidPool(Pool.Text))
@@ -172,13 +178,9 @@ public partial class ProfileView : UserControl
     {
         _logs.Enqueue(text);
         if (_logs.Count > 500)
-        {
-            var removed = _logs.Dequeue();
-            LogOutput.Select(0, removed.Length + Environment.NewLine.Length);
-            LogOutput.SelectedText = "";
-        }
-        LogOutput.AppendText(text + Environment.NewLine);
-        LogOutput.ScrollToEnd();
+            _logs.Dequeue();
+        LogOutput.Text = string.Join(Environment.NewLine, _logs);
+        LogOutput.Select(LogOutput.Text.Length, 0);
 
         var speed = Regex.Match(
             text, @"speed 10s/60s/15m\s+([0-9.]+).*?\s+([kMGT]?)H/s\b");
@@ -278,38 +280,43 @@ public partial class ProfileView : UserControl
              ? "Version / Huge Pages / permissions: not reported yet"
              : string.Join(Environment.NewLine, _diagnostics));
 
-    private void Export_Click(object sender, RoutedEventArgs e)
+    private async void Export_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog { Title = "Export redacted log",
-                                          FileName = "xmrigui-log.txt",
-                                          Filter = "Text files (*.txt)|*.txt" };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
-            return;
         var draft = new ProfileConfig { pool = Pool.Text, wallet = Wallet.Text,
                                         password = Password.Text,
                                         args = Arguments.Text };
         try
         {
+            var picker =
+                new FileSavePicker { SuggestedFileName = "xmrigui-log" };
+            picker.FileTypeChoices.Add("Text files",
+                                       new List<string> { ".txt" });
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, _owner);
+            var file = await picker.PickSaveFileAsync();
+            if (file == null)
+                return;
             var text = DiagnosticsText.Text + Environment.NewLine +
                        Environment.NewLine +
                        string.Join(Environment.NewLine, _logs);
             File.WriteAllText(
-                dialog.FileName,
+                file.Path,
                 ProfileTools.Redact(
                     text, _secrets.Concat(ProfileTools.Secrets(Config))
                               .Concat(ProfileTools.Secrets(draft))));
-            MessageBox.Show("Log exported. Redaction is best-effort; review " +
-                                "the file before sharing.",
-                            "XMRiGUI");
+            Forms.MessageBox.Show(
+                "Log exported. Redaction is best-effort; review " +
+                    "the file before sharing.",
+                "XMRiGUI");
         }
         catch (Exception ex)
             when (ex is IOException or UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.TraceError("Could not export log: {0}",
                                                 ex);
-            MessageBox.Show("Choose a writable location with enough free " +
-                                "space for the log.",
-                            "Export failed");
+            Forms.MessageBox.Show(
+                "Choose a writable location with enough free " +
+                    "space for the log.",
+                "Export failed");
         }
     }
 
@@ -323,10 +330,5 @@ public partial class ProfileView : UserControl
                               RoutedEventArgs e) => RenameRequested?.Invoke();
     private void Duplicate_Click(object sender, RoutedEventArgs e) =>
         DuplicateRequested?.Invoke();
-    private void Source_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo(
-            "https://github.com/FreetimeMaker/XMRiGUI-Windows") {
-            UseShellExecute = true
-        });
 }
 }

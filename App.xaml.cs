@@ -7,31 +7,33 @@ using System.Linq;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
+using Microsoft.UI.Xaml;
+using Forms = System.Windows.Forms;
 
 namespace XMRiGUI
 {
 public partial class App : Application
 {
+    private MainWindow _window;
     private Mutex _instance;
     private bool _ownsInstance;
     private readonly CancellationTokenSource _shutdown = new();
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
         var english = CultureInfo.GetCultureInfo("en-US");
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture =
             english;
         CultureInfo.DefaultThreadCurrentUICulture =
             CultureInfo.CurrentUICulture = english;
-        base.OnStartup(e);
+        var args = Environment.GetCommandLineArgs().Skip(1);
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
         var name = $"XMRiGUI-{identity.User.Value}-{process.SessionId}";
-        byte command = e.Args.Contains("stop")      ? (byte)2
-                       : e.Args.Contains("start")   ? (byte)1
-                       : e.Args.Contains("--close") ? (byte)3
-                                                    : (byte)0;
+        byte command = args.Contains("stop")      ? (byte)2
+                       : args.Contains("start")   ? (byte)1
+                       : args.Contains("--close") ? (byte)3
+                                                  : (byte)0;
         _instance = new Mutex(true, @"Local\" + name, out _ownsInstance);
         if (!_ownsInstance)
         {
@@ -47,13 +49,15 @@ public partial class App : Application
             {
                 Trace.TraceError("Could not contact the running instance: {0}",
                                  ex);
-                MessageBox.Show("Could not contact the running instance. " +
-                                    "Close it and try again.",
-                                "XMRiGUI");
-                Shutdown(1);
+                Forms.MessageBox.Show(
+                    "Could not contact the running instance. " +
+                        "Close it and try again.",
+                    "XMRiGUI");
+                Environment.ExitCode = 1;
+                Exit();
                 return;
             }
-            Shutdown();
+            Exit();
             return;
         }
 
@@ -67,23 +71,28 @@ public partial class App : Application
                 UnauthorizedAccessException or Newtonsoft.Json.JsonException)
         {
             Trace.TraceError("Could not load settings: {0}", ex);
-            MessageBox.Show(
+            Forms.MessageBox.Show(
                 "Could not load settings. Check that the settings file is " +
                     "readable and contains valid JSON.",
                 "XMRiGUI");
-            Shutdown(1);
+            Environment.ExitCode = 1;
+            ReleaseInstance();
+            Exit();
             return;
         }
-        MainWindow = window;
-        if (command != 3)
-            window.Show();
+        _window = window;
+        window.Closed += (_, _) => ReleaseInstance();
+        if (command is 1 or 2)
+            window.HandleCommand(0);
         window.CheckMinerOnStartup();
         window.HandleCommand(command);
-        _ = ListenAsync(name, window, _shutdown.Token);
+        _ = ListenAsync(name, window, window.DispatcherQueue, _shutdown.Token);
     }
 
-    private async Task ListenAsync(string name, MainWindow window,
-                                   CancellationToken cancellation)
+    private async Task
+    ListenAsync(string name, MainWindow window,
+                Microsoft.UI.Dispatching.DispatcherQueue dispatcher,
+                CancellationToken cancellation)
     {
         while (!cancellation.IsCancellationRequested)
         {
@@ -102,10 +111,12 @@ public partial class App : Application
                 if (await server.ReadAsync(buffer.AsMemory(), deadline.Token)
                             .ConfigureAwait(false) == 1 &&
                     buffer[0] <= 3)
-                    await Dispatcher.InvokeAsync(
-                        () => window.HandleCommand(buffer[0]),
-                        System.Windows.Threading.DispatcherPriority.Normal,
-                        cancellation);
+                    dispatcher.TryEnqueue(
+                        () =>
+                        {
+                            if (!cancellation.IsCancellationRequested)
+                                window.HandleCommand(buffer[0]);
+                        });
             }
             catch (OperationCanceledException)
             {
@@ -116,14 +127,14 @@ public partial class App : Application
         }
     }
 
-    protected override void OnExit(ExitEventArgs e)
+    private void ReleaseInstance()
     {
         _shutdown.Cancel();
         _shutdown.Dispose();
         if (_ownsInstance)
             _instance.ReleaseMutex();
         _instance?.Dispose();
-        base.OnExit(e);
+        _window = null;
     }
 }
 }
