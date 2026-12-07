@@ -17,6 +17,9 @@
     <RootNamespace>XMRiGUI</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
 
+    <CopyOutputSymbolsToPublishDirectory
+            Condition="'$(Configuration)' == 'Release'"
+        >false</CopyOutputSymbolsToPublishDirectory>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
