@@ -1,5 +1,5 @@
 {
-    "name": "xmrigui-linux",
+    "name": "xmrigui-windows",
     "version": "0.0.0",
     "allowScripts": {
         "lefthook": true
